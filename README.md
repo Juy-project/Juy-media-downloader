@@ -1,24 +1,43 @@
 # Juy Media Downloader
 
-Web tool untuk mencari dan mengunduh video, gambar, dan audio dari link mana saja.
+Web tool untuk download video, gambar, dan audio dari link mana saja — termasuk media sosial.
 
 **Live:** https://juy-project.github.io/juy-media-downloader/
 
+## Platform yang Didukung
+
+| Platform | Download Video | Download Foto | Thumbnail |
+|----------|:---:|:---:|:---:|
+| YouTube | via Cobalt | - | ✅ |
+| TikTok | ✅ | ✅ | ✅ |
+| Instagram | ✅ | ✅ | ✅ |
+| Twitter/X | ✅ | ✅ | ✅ |
+| Facebook | ✅ | ✅ | ✅ |
+| Reddit | ✅ | ✅ | ✅ |
+| Pinterest | ✅ | ✅ | - |
+| Vimeo | via Cobalt | - | ✅ |
+| Dailymotion | ✅ | - | ✅ |
+| SoundCloud | ✅ (audio) | - | ✅ |
+| Bilibili | via Cobalt | - | ✅ |
+| Twitch | via Cobalt | - | ✅ |
+| Halaman Web Biasa | ✅ | ✅ | - |
+| Link Langsung | ✅ | ✅ | - |
+
 ## Fitur
 
-- **Link langsung** — Tempel link file media (jpg, png, gif, mp4, webm, mp3, dll) langsung download
-- **Scan halaman web** — Otomatis menemukan semua media di halaman publik (gambar, video, audio)
-- **YouTube thumbnail** — Ambil thumbnail HD dari video YouTube
-- **Lazy-load support** — Deteksi gambar yang pakai lazy loading (data-src, data-lazy-src, dll)
-- **Open Graph & meta tags** — Ambil media dari og:image, og:video, twitter:image
-- **JSON-LD** — Ekstrak media dari structured data
-- **Srcset parsing** — Ambil semua resolusi gambar dari srcset
-- **Background images** — Deteksi gambar dari inline CSS background-image
-- **Link ke file media** — Scan semua link `<a>` yang mengarah ke file media
-- **CORS proxy** — Otomatis pakai proxy untuk melewati blokir CORS
-- **Filter** — Filter hasil berdasarkan tipe (video/gambar/audio)
-- **Preview** — Tampilkan preview gambar dan video sebelum download
-- **Responsive** — Tampilan bagus di desktop dan mobile
+- **Multi-platform** — Support 15+ platform media sosial
+- **Strategi multi-layer** — Link langsung → API → CORS proxy → Cobalt fallback
+- **Twitter/X API** — Ambil video & foto langsung dari tweet via fxtwitter
+- **VKrDownloader** — Download video dari berbagai platform sosmed
+- **Cobalt.tools** — Tombol redirect ke Cobalt untuk download kualitas terbaik
+- **YouTube thumbnail** — Ambil thumbnail HD (maxres, SD, HQ)
+- **Scan halaman web** — Otomatis temukan semua media di halaman publik
+- **Lazy-load, Open Graph, JSON-LD** — Deteksi media dari berbagai sumber HTML
+- **CORS proxy chain** — 3 proxy fallback otomatis
+- **Filter & preview** — Filter hasil by tipe, preview sebelum download
+- **Auto-paste** — Otomatis paste URL dari clipboard
+- **Dark theme** — Tampilan gelap yang nyaman di mata
+- **Responsive** — Bagus di desktop dan mobile
 
 ## Cara Pakai
 
@@ -26,6 +45,7 @@ Web tool untuk mencari dan mengunduh video, gambar, dan audio dari link mana saj
 2. Tempel link video, gambar, atau halaman web
 3. Klik "Cari" atau tekan Enter
 4. Download media yang ditemukan
+5. Untuk video sosmed berkualitas tinggi, klik tombol "Buka di Cobalt.tools"
 
 ## Catatan
 
