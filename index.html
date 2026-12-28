@@ -625,7 +625,7 @@ function renderCards(cards) {
       preview=`<img class="preview" src="${safeUrl}" alt="" loading="lazy" onerror="this.outerHTML='<div class=preview-placeholder>&#x1f5bc;&#xfe0f;</div>'">`;
     } else if(k==='video'){
       preview=`<div class="video-wrap" onclick="playPreview(this)">
-        <video src="${safeUrl}" preload="metadata" muted crossorigin="anonymous" playsinline onerror="this.parentElement.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>
+        <video src="${safeUrl}" data-src="${safeUrl}" preload="metadata" muted playsinline onerror="this.parentElement.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>
         <div class="play-overlay"><div class="play-btn"></div></div>
       </div>`;
     } else if(k==='stream'){
@@ -702,7 +702,7 @@ async function forceDownload(url, btn) {
     u => u, /* direct */
     u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
     u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-    u => (BACKEND_URL||'') + `/api/download?url=${encodeURIComponent(u)}`,
+    u => (BACKEND_URL||'') + `/api/download?dl=1&url=${encodeURIComponent(u)}`,
   ];
 
   for(let i=0; i<proxies.length; i++) {
@@ -733,10 +733,18 @@ function playPreview(wrap) {
   if(video.paused) {
     video.muted = true;
     video.play().catch(()=>{
-      /* If autoplay blocked, try removing crossorigin and reload */
+      /* Try without crossorigin */
       video.removeAttribute('crossorigin');
       video.load();
-      video.play().catch(()=>{});
+      video.play().catch(()=>{
+        /* Last resort: proxy through backend */
+        const origSrc = video.getAttribute('data-src') || video.src;
+        if(BACKEND_URL && origSrc) {
+          video.src = BACKEND_URL + '/api/download?url=' + encodeURIComponent(origSrc);
+          video.load();
+          video.play().catch(()=>{});
+        }
+      });
     });
     overlay.style.opacity='0';
   } else {

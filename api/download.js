@@ -32,9 +32,11 @@ module.exports = async (req, res) => {
     const cl = resp.headers.get('content-length');
     if (cl) res.setHeader('Content-Length', cl);
 
-    /* Filename from URL */
-    const fname = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'download';
-    res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+    /* Only force download if ?dl=1 is set, otherwise stream inline (for video preview) */
+    if (req.query.dl === '1') {
+      const fname = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'download';
+      res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+    }
 
     /* Stream the response */
     const reader = resp.body.getReader();
