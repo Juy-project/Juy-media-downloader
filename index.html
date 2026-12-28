@@ -151,7 +151,7 @@ let pageMeta = { title:'', description:'', thumbnail:'', siteName:'', favicon:''
 /* Set BACKEND_URL ke URL Vercel kamu setelah deploy, misal: https://juy-media-downloader.vercel.app */
 const BACKEND_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
   ? '' /* local dev: relative path */
-  : ''; /* Ganti dengan URL Vercel kamu, misal: 'https://juy-media-downloader.vercel.app' */
+  : 'https://juy-media-downloader.vercel.app';
 
 async function fetchBackend(url) {
   const endpoint = BACKEND_URL ? `${BACKEND_URL}/api/scan` : '/api/scan';
