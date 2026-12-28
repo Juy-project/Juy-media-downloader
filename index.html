@@ -62,6 +62,7 @@ header p{color:#a1a1aa;font-size:.88rem}
 .card .label{font-size:.82rem;color:#d4d4d8;margin-bottom:8px;font-weight:500}
 .card .dl-btn{display:block;text-align:center;padding:10px;border-radius:10px;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:600;font-size:.82rem;transition:opacity .2s;border:0;cursor:pointer;margin-bottom:6px}
 .card .dl-btn:hover{opacity:.85}
+.card .dl-btn:disabled{opacity:.6;cursor:wait}
 .card .dl-btn.cobalt{background:#0f766e;color:#fff}
 .card .dl-btn.cobalt:hover{background:#0d9488}
 .cobalt-box{background:#18181b;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px;text-align:center}
@@ -624,7 +625,7 @@ function renderCards(cards) {
       preview=`<img class="preview" src="${safeUrl}" alt="" loading="lazy" onerror="this.outerHTML='<div class=preview-placeholder>&#x1f5bc;&#xfe0f;</div>'">`;
     } else if(k==='video'){
       preview=`<div class="video-wrap" onclick="playPreview(this)">
-        <video src="${safeUrl}" preload="metadata" muted onerror="this.parentElement.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>
+        <video src="${safeUrl}" preload="metadata" muted crossorigin="anonymous" playsinline onerror="this.parentElement.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>
         <div class="play-overlay"><div class="play-btn"></div></div>
       </div>`;
     } else if(k==='stream'){
@@ -648,10 +649,45 @@ function renderCards(cards) {
         ${cardTitle?`<div class="card-title">${escHtml(cardTitle)}</div>`:''}
         ${cardDesc?`<div class="card-desc">${escHtml(cardDesc.substring(0,120))}</div>`:''}
         <div class="filename">${escHtml(filename(c.url))}</div>
-        <a class="dl-btn" href="${safeUrl}" download target="_blank" rel="noopener">&#x2b07; Download</a>
+        <button class="dl-btn" onclick="forceDownload('${safeUrl}',this)">&#x2b07; Download</button>
       </div>
     </div>`;
   }).join('');
+}
+
+/* Force download via fetch+blob (bypass browser opening in new tab) */
+async function forceDownload(url, btn) {
+  const origText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;margin-right:6px"></span> Downloading...';
+  try {
+    /* Try direct fetch first */
+    let res;
+    try {
+      res = await fetch(url, { mode:'cors' });
+    } catch {
+      /* If CORS blocked, try via proxy */
+      const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+      res = await fetch(proxyUrl);
+    }
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'download';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(blobUrl), 5000);
+    btn.innerHTML = '&#x2705; Selesai!';
+    setTimeout(()=>{ btn.innerHTML = origText; btn.disabled = false; }, 2000);
+  } catch(e) {
+    /* Fallback: open in new tab if blob download fails */
+    window.open(url, '_blank');
+    btn.innerHTML = origText;
+    btn.disabled = false;
+  }
 }
 
 /* Play preview video on click */
@@ -659,7 +695,13 @@ function playPreview(wrap) {
   const video = wrap.querySelector('video');
   const overlay = wrap.querySelector('.play-overlay');
   if(video.paused) {
-    video.play();
+    video.muted = true;
+    video.play().catch(()=>{
+      /* If autoplay blocked, try removing crossorigin and reload */
+      video.removeAttribute('crossorigin');
+      video.load();
+      video.play().catch(()=>{});
+    });
     overlay.style.opacity='0';
   } else {
     video.pause();
