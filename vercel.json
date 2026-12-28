@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api/scan", "destination": "/api/scan" }
+    { "source": "/api/scan", "destination": "/api/scan" },
+    { "source": "/api/download", "destination": "/api/download" }
   ],
   "headers": [
     {

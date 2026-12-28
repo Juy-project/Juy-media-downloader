@@ -655,39 +655,75 @@ function renderCards(cards) {
   }).join('');
 }
 
-/* Force download via fetch+blob (bypass browser opening in new tab) */
+/* Force download via multiple methods */
 async function forceDownload(url, btn) {
   const origText = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;margin-right:6px"></span> Downloading...';
-  try {
-    /* Try direct fetch first */
-    let res;
-    try {
-      res = await fetch(url, { mode:'cors' });
-    } catch {
-      /* If CORS blocked, try via proxy */
-      const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
-      res = await fetch(proxyUrl);
-    }
+
+  const fname = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'download';
+
+  /* Helper: try fetch and blob download */
+  async function tryFetchBlob(fetchUrl) {
+    const res = await fetch(fetchUrl);
     if(!res.ok) throw new Error('HTTP '+res.status);
-    const blob = await res.blob();
+    const contentType = res.headers.get('content-type')||'';
+    /* Reject if proxy returned HTML instead of media */
+    if(contentType.includes('text/html') && !url.endsWith('.html')) throw new Error('Got HTML not media');
+    const total = parseInt(res.headers.get('content-length')||'0',10);
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    while(true) {
+      const {done, value} = await reader.read();
+      if(done) break;
+      chunks.push(value);
+      loaded += value.length;
+      if(total) {
+        const pct = Math.round(loaded/total*100);
+        btn.innerHTML = `&#x2b07; ${pct}%`;
+      } else {
+        btn.innerHTML = `&#x2b07; ${(loaded/1024/1024).toFixed(1)} MB`;
+      }
+    }
+    const blob = new Blob(chunks);
+    if(blob.size < 1000) throw new Error('File too small');
     const blobUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = blobUrl;
-    a.download = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'download';
+    a.download = fname;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(blobUrl), 5000);
-    btn.innerHTML = '&#x2705; Selesai!';
-    setTimeout(()=>{ btn.innerHTML = origText; btn.disabled = false; }, 2000);
-  } catch(e) {
-    /* Fallback: open in new tab if blob download fails */
-    window.open(url, '_blank');
-    btn.innerHTML = origText;
-    btn.disabled = false;
+    setTimeout(()=>URL.revokeObjectURL(blobUrl), 10000);
+    return true;
   }
+
+  const proxies = [
+    u => u, /* direct */
+    u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
+    u => (BACKEND_URL||'') + `/api/download?url=${encodeURIComponent(u)}`,
+  ];
+
+  for(let i=0; i<proxies.length; i++) {
+    try {
+      btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;margin-right:6px"></span> Downloading...';
+      const fetchUrl = proxies[i](url);
+      if(!fetchUrl || fetchUrl==='/api/download?url='+encodeURIComponent(url)) {
+        /* Skip backend if no BACKEND_URL set and not on same domain */
+        if(!BACKEND_URL && !window.location.pathname.startsWith('/api')) continue;
+      }
+      await tryFetchBlob(fetchUrl);
+      btn.innerHTML = '&#x2705; Selesai!';
+      setTimeout(()=>{ btn.innerHTML = origText; btn.disabled = false; }, 2500);
+      return;
+    } catch(e) { /* try next */ }
+  }
+
+  /* All proxies failed - open direct link */
+  btn.innerHTML = origText;
+  btn.disabled = false;
+  window.open(url, '_blank');
 }
 
 /* Play preview video on click */
