@@ -146,6 +146,33 @@ function showScanLog() {
 /* ── Page metadata store ── */
 let pageMeta = { title:'', description:'', thumbnail:'', siteName:'', favicon:'', url:'' };
 
+/* ── Backend API config ── */
+/* Set BACKEND_URL ke URL Vercel kamu setelah deploy, misal: https://juy-media-downloader.vercel.app */
+const BACKEND_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  ? '' /* local dev: relative path */
+  : ''; /* Ganti dengan URL Vercel kamu, misal: 'https://juy-media-downloader.vercel.app' */
+
+async function fetchBackend(url) {
+  const endpoint = BACKEND_URL ? `${BACKEND_URL}/api/scan` : '/api/scan';
+  try {
+    logScan('Mencoba backend API...');
+    const res = await fetch(`${endpoint}?url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Backend scan gagal');
+    logScan(`Backend API: ${data.total} media ditemukan`);
+    if (data.log && Array.isArray(data.log)) {
+      data.log.forEach(l => logScan(`  [BE] ${l}`));
+    }
+    return data;
+  } catch(e) {
+    logScan(`Backend API gagal: ${e.message}, fallback ke CORS proxy...`);
+    return null;
+  }
+}
+
 /* ── Platform detection ── */
 const PLATFORMS = {
   youtube:   u=>/youtu\.?be/i.test(u),
@@ -747,37 +774,56 @@ async function analyze() {
       }
     }
 
-    /* ───── 4) Social media → VKrDownloader + deep scan ───── */
+    /* ───── 4) Social media → Backend API / VKrDownloader + deep scan ───── */
     if(platform) {
       const pName=platform.charAt(0).toUpperCase()+platform.slice(1);
 
-      /* 4a) VKrDownloader */
-      setLoading(`Mencoba VKrDownloader untuk ${pName}...`);
-      logScan(`VKrDownloader API untuk ${pName}...`);
-      const vkrItems=await fetchVKrDownloader(raw);
-      if(vkrItems.length) {
-        logScan(`VKrDownloader: ${vkrItems.length} media ditemukan`);
-        allCards.push(...vkrItems);
-      } else {
-        logScan('VKrDownloader: tidak ada hasil');
+      /* 4a) Try backend API first */
+      setLoading(`Mencoba backend scan untuk ${pName}...`);
+      const beData=await fetchBackend(raw);
+      if(beData && beData.media && beData.media.length) {
+        if(beData.meta) {
+          pageMeta.title=beData.meta.title||pageMeta.title;
+          pageMeta.description=beData.meta.description||pageMeta.description;
+          pageMeta.thumbnail=beData.meta.thumbnail||pageMeta.thumbnail;
+          pageMeta.siteName=beData.meta.siteName||pageMeta.siteName;
+          pageMeta.favicon=beData.meta.favicon||pageMeta.favicon;
+        }
+        allCards.push(...beData.media.map(u=>({url:u,kind:kindFromUrl(u)})));
+        logScan(`Backend: ${beData.media.length} media ditemukan`);
       }
 
-      /* 4b) Deep scan halaman via CORS proxy */
-      setLoading(`Deep scan halaman ${pName}...`);
-      logScan(`CORS proxy + deep HTML scan untuk ${pName}...`);
-      const html=await fetchWithProxy(raw);
-      if(html) {
-        logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
-        extractPageMeta(html, raw);
-        const found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
-        if(found.length) {
-          const existing=new Set(allCards.map(c=>c.url));
-          const newItems=found.filter(u=>!existing.has(u)).map(u=>({url:u,kind:kindFromUrl(u)}));
-          allCards.push(...newItems);
-          logScan(`Deep scan: ${newItems.length} media baru dari halaman`);
+      /* 4b) VKrDownloader (tambahan) */
+      if(!allCards.length) {
+        setLoading(`Mencoba VKrDownloader untuk ${pName}...`);
+        logScan(`VKrDownloader API untuk ${pName}...`);
+        const vkrItems=await fetchVKrDownloader(raw);
+        if(vkrItems.length) {
+          logScan(`VKrDownloader: ${vkrItems.length} media ditemukan`);
+          allCards.push(...vkrItems);
+        } else {
+          logScan('VKrDownloader: tidak ada hasil');
         }
-      } else {
-        logScan('CORS proxy: tidak bisa mengambil halaman');
+      }
+
+      /* 4c) Deep scan halaman via CORS proxy (fallback jika backend gagal) */
+      if(!allCards.length || !beData) {
+        setLoading(`Deep scan halaman ${pName}...`);
+        logScan(`CORS proxy + deep HTML scan untuk ${pName}...`);
+        const html=await fetchWithProxy(raw);
+        if(html) {
+          logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
+          extractPageMeta(html, raw);
+          const found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
+          if(found.length) {
+            const existing=new Set(allCards.map(c=>c.url));
+            const newItems=found.filter(u=>!existing.has(u)).map(u=>({url:u,kind:kindFromUrl(u)}));
+            allCards.push(...newItems);
+            logScan(`Deep scan: ${newItems.length} media baru dari halaman`);
+          }
+        } else {
+          logScan('CORS proxy: tidak bisa mengambil halaman');
+        }
       }
 
       if(allCards.length) {
@@ -793,43 +839,65 @@ async function analyze() {
       return;
     }
 
-    /* ───── 5) Regular website → DEEP SCAN ───── */
-    setLoading('Deep scan halaman web...');
-    logScan('Mengambil halaman via CORS proxy...');
-    const html=await fetchWithProxy(raw);
-    if(!html) {
-      logScan('Gagal mengambil halaman');
-      setStatus('&#x274c; Tidak bisa mengambil halaman. Situs mungkin memblokir akses.');
-      renderCards([]);
-      showScanLog();
-      return;
+    /* ───── 5) Regular website → Backend API first, fallback CORS DEEP SCAN ───── */
+    setLoading('Scanning halaman web...');
+
+    /* 5a) Try backend API first */
+    const beResult=await fetchBackend(raw);
+    let found=[];
+
+    if(beResult && beResult.success) {
+      if(beResult.meta) {
+        pageMeta.title=beResult.meta.title||pageMeta.title;
+        pageMeta.description=beResult.meta.description||pageMeta.description;
+        pageMeta.thumbnail=beResult.meta.thumbnail||pageMeta.thumbnail;
+        pageMeta.siteName=beResult.meta.siteName||pageMeta.siteName;
+        pageMeta.favicon=beResult.meta.favicon||pageMeta.favicon;
+      }
+      if(beResult.media && beResult.media.length) {
+        found=beResult.media;
+        logScan(`Backend: ${found.length} media ditemukan`);
+      }
     }
-    logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
 
-    /* Extract page metadata */
-    extractPageMeta(html, raw);
+    /* 5b) Fallback: CORS proxy deep scan */
+    if(!found.length) {
+      logScan('Mengambil halaman via CORS proxy...');
+      const html=await fetchWithProxy(raw);
+      if(!html) {
+        logScan('Gagal mengambil halaman');
+        setStatus('&#x274c; Tidak bisa mengambil halaman. Situs mungkin memblokir akses.');
+        renderCards([]);
+        showScanLog();
+        return;
+      }
+      logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
 
-    let found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
+      /* Extract page metadata */
+      extractPageMeta(html, raw);
 
-    /* 5b) Try to follow iframes for more media */
-    const doc2=new DOMParser().parseFromString(html,'text/html');
-    const iframes=doc2.querySelectorAll('iframe[src]');
-    if(iframes.length>0&&iframes.length<=5) {
-      logScan(`Scanning ${iframes.length} iframe(s)...`);
-      for(const ifr of iframes) {
-        const iSrc=ifr.getAttribute('src');
-        if(!iSrc||/^(about:|javascript:|data:)/i.test(iSrc)) continue;
-        try {
-          const iUrl=new URL(iSrc,raw).href;
-          const iHtml=await fetchWithProxy(iUrl,10000);
-          if(iHtml) {
-            const iFound=extractFromHTML(iHtml,iUrl);
-            const existing=new Set(found);
-            const newUrls=iFound.filter(u=>!existing.has(u));
-            found.push(...filterJunk(newUrls));
-            logScan(`iframe ${new URL(iUrl).hostname}: ${newUrls.length} URL baru`);
-          }
-        } catch{}
+      found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
+
+      /* 5c) Try to follow iframes for more media */
+      const doc2=new DOMParser().parseFromString(html,'text/html');
+      const iframes=doc2.querySelectorAll('iframe[src]');
+      if(iframes.length>0&&iframes.length<=5) {
+        logScan(`Scanning ${iframes.length} iframe(s)...`);
+        for(const ifr of iframes) {
+          const iSrc=ifr.getAttribute('src');
+          if(!iSrc||/^(about:|javascript:|data:)/i.test(iSrc)) continue;
+          try {
+            const iUrl=new URL(iSrc,raw).href;
+            const iHtml=await fetchWithProxy(iUrl,10000);
+            if(iHtml) {
+              const iFound=extractFromHTML(iHtml,iUrl);
+              const existing=new Set(found);
+              const newUrls=iFound.filter(u=>!existing.has(u));
+              found.push(...filterJunk(newUrls));
+              logScan(`iframe ${new URL(iUrl).hostname}: ${newUrls.length} URL baru`);
+            }
+          } catch{}
+        }
       }
     }
 
