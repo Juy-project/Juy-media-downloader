@@ -1,18 +1,383 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Juy Media Downloader</title>
-<style>body{font-family:system-ui;background:#080808;color:#fff;max-width:900px;margin:auto;padding:24px}h1{color:#a78bfa}input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #444;background:#151515;color:#fff}button,a.btn{display:inline-block;padding:12px 18px;border:0;border-radius:12px;background:#8b5cf6;color:#fff;font-weight:700;margin:10px 8px 10px 0;text-decoration:none}.item{background:#151515;padding:12px;border-radius:12px;margin:8px 0;word-break:break-all}small{color:#bbb}img,video{max-width:100%;max-height:240px;border-radius:10px;display:block;margin:8px 0}</style></head>
-<body><h1>Juy Media Downloader</h1><p>Tempel link video, gambar, atau halaman web. Media publik yang ditemukan akan ditampilkan dengan tombol download.</p>
-<input id=url placeholder="https://..."><br><button onclick=analyze()>Cari media</button><p id=status></p><div id=list></div>
-<p><small>Catatan: situs yang memblokir CORS tidak bisa dipindai dari browser. Konten DRM, berbayar, privat, atau butuh login tidak dibypass. Gunakan untuk konten milikmu atau yang boleh diunduh.</small></p>
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juy Media Downloader</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:#0a0a0f;color:#e4e4e7;min-height:100vh}
+.container{max-width:860px;margin:auto;padding:20px 16px}
+header{text-align:center;padding:32px 0 24px}
+h1{font-size:1.8rem;background:linear-gradient(135deg,#a78bfa,#6d28d9);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:6px}
+header p{color:#a1a1aa;font-size:.9rem}
+.search-box{background:#18181b;border:1px solid #27272a;border-radius:16px;padding:16px;margin-bottom:20px}
+.input-row{display:flex;gap:10px}
+#url{flex:1;padding:14px 16px;border-radius:12px;border:1px solid #3f3f46;background:#09090b;color:#fff;font-size:1rem;outline:none;transition:border .2s}
+#url:focus{border-color:#8b5cf6}
+#btn-search{padding:14px 24px;border:0;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;font-weight:700;font-size:1rem;cursor:pointer;white-space:nowrap;transition:opacity .2s}
+#btn-search:hover{opacity:.9}
+#btn-search:disabled{opacity:.5;cursor:not-allowed}
+.hint{color:#71717a;font-size:.78rem;margin-top:10px;line-height:1.5}
+.hint b{color:#a78bfa}
+#status{text-align:center;padding:16px;color:#a1a1aa;font-size:.9rem}
+.spinner{display:inline-block;width:18px;height:18px;border:2px solid #3f3f46;border-top-color:#8b5cf6;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.toolbar button{padding:8px 14px;border:1px solid #3f3f46;border-radius:10px;background:#18181b;color:#d4d4d8;font-size:.8rem;cursor:pointer;transition:all .2s}
+.toolbar button:hover,.toolbar button.active{border-color:#8b5cf6;color:#a78bfa;background:#1e1b2e}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.card{background:#18181b;border:1px solid #27272a;border-radius:14px;overflow:hidden;transition:border .2s}
+.card:hover{border-color:#3f3f46}
+.card .preview{width:100%;aspect-ratio:16/9;object-fit:cover;background:#09090b;display:block}
+.card .preview-placeholder{width:100%;aspect-ratio:16/9;background:#09090b;display:flex;align-items:center;justify-content:center;color:#52525b;font-size:2.5rem}
+.card .info{padding:12px}
+.card .badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:.7rem;font-weight:600;text-transform:uppercase;margin-bottom:6px}
+.badge-video{background:#1e1b4b;color:#818cf8}
+.badge-gambar{background:#1a2e05;color:#84cc16}
+.badge-audio{background:#2e1065;color:#c084fc}
+.card .filename{font-size:.78rem;color:#71717a;word-break:break-all;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .dl-btn{display:block;text-align:center;padding:10px;border-radius:10px;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:600;font-size:.85rem;transition:opacity .2s}
+.card .dl-btn:hover{opacity:.85}
+.empty{text-align:center;padding:48px 20px;color:#52525b}
+.empty svg{width:48px;height:48px;margin-bottom:12px;opacity:.4}
+footer{text-align:center;padding:32px 0 16px;color:#3f3f46;font-size:.75rem}
+footer a{color:#6d28d9}
+@media(max-width:500px){
+  .input-row{flex-direction:column}
+  .grid{grid-template-columns:1fr}
+  h1{font-size:1.4rem}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎬 Juy Media Downloader</h1>
+    <p>Download video & foto dari link mana saja</p>
+  </header>
+
+  <div class="search-box">
+    <div class="input-row">
+      <input id="url" placeholder="Tempel link video, gambar, atau halaman web..." autofocus>
+      <button id="btn-search" onclick="analyze()">🔍 Cari</button>
+    </div>
+    <div class="hint">
+      <b>Didukung:</b> Link langsung media (jpg, png, gif, mp4, webm, dll) ·
+      Halaman web publik · YouTube (thumbnail) · Dan lainnya
+    </div>
+  </div>
+
+  <div id="status"></div>
+  <div id="toolbar-wrap"></div>
+  <div id="list" class="grid"></div>
+
+  <footer>
+    <p>Dibuat oleh <a href="https://github.com/Juy-project" target="_blank">Juy Project</a><br>
+    Hanya untuk konten publik. Konten DRM/privat/berbayar tidak dibypass.</p>
+  </footer>
+</div>
+
 <script>
 const $=id=>document.getElementById(id);
-function isMedia(u){return /\.(mp4|webm|mov|mkv|mp3|m4a|wav|jpg|jpeg|png|gif|webp|avif|svg)(\?|$)/i.test(u)}
-function kind(u){return /\.(jpg|jpeg|png|gif|webp|avif|svg)/i.test(u)?'gambar':/\.(mp3|m4a|wav)/i.test(u)?'audio':'video'}
-function render(items){$('list').innerHTML=items.map(x=>`<div class=item><b>${kind(x)}</b><br><small>${x}</small>${kind(x)==='gambar'?`<img src="${x}">`:kind(x)==='video'?`<video controls src="${x}"></video>`:''}<a class=btn href="${x}" download target=_blank rel=noopener>Download</a></div>`).join('');$('status').textContent=items.length+' media ditemukan'}
-async function analyze(){const raw=$('url').value.trim();if(!raw)return;$('status').textContent='Mencari...';$('list').innerHTML='';
- if(isMedia(raw)){render([raw]);return}
- try{const r=await fetch(raw);if(!r.ok)throw Error('HTTP '+r.status);const text=await r.text();const doc=new DOMParser().parseFromString(text,'text/html');const found=new Set();
- doc.querySelectorAll('img[src],video[src],audio[src],source[src]').forEach(e=>{try{found.add(new URL(e.getAttribute('src'),raw).href)}catch{}});
- doc.querySelectorAll('meta[property="og:image"],meta[property="og:video"],meta[name="twitter:image"]').forEach(e=>{try{found.add(new URL(e.content,raw).href)}catch{}});
- const items=[...found].filter(x=>/^https?:/.test(x));if(!items.length)throw Error('Tidak ada media langsung ditemukan di halaman ini');render(items);
- }catch(e){$('status').textContent='Gagal memindai: '+e.message+'. Situs mungkin memblokir CORS; coba link file medianya langsung.'}}
-</script></body></html>
+
+/* ── extension lists ── */
+const VIDEO_EXT = /\.(mp4|webm|mov|mkv|avi|flv|wmv|m4v|3gp|ts|m3u8)(\?|#|$)/i;
+const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|svg|bmp|tiff|ico|heic)(\?|#|$)/i;
+const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|flac|aac|wma|opus)(\?|#|$)/i;
+
+function isMedia(u) { return VIDEO_EXT.test(u) || IMAGE_EXT.test(u) || AUDIO_EXT.test(u); }
+function kind(u) {
+  if (IMAGE_EXT.test(u)) return 'gambar';
+  if (AUDIO_EXT.test(u)) return 'audio';
+  return 'video';
+}
+function kindEmoji(k) { return k === 'gambar' ? '🖼️' : k === 'audio' ? '🎵' : '🎬'; }
+function badgeClass(k) { return 'badge-' + k; }
+
+function filename(u) {
+  try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || u).substring(0, 80); }
+  catch { return u.substring(0, 80); }
+}
+
+/* ── CORS proxies (fallback chain) ── */
+const PROXIES = [
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://corsproxy.io/?' + encodeURIComponent(u),
+  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+];
+
+async function fetchWithProxy(url) {
+  /* try direct first */
+  try {
+    const r = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(8000) });
+    if (r.ok) return await r.text();
+  } catch {}
+
+  /* try proxies */
+  for (const proxy of PROXIES) {
+    try {
+      const r = await fetch(proxy(url), { signal: AbortSignal.timeout(12000) });
+      if (r.ok) return await r.text();
+    } catch {}
+  }
+  throw new Error('Tidak bisa mengambil halaman (semua proxy gagal atau situs memblokir)');
+}
+
+/* ── Platform-specific extractors ── */
+
+function extractYouTube(url) {
+  let id = null;
+  const m1 = url.match(/(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  if (m1) id = m1[1];
+  if (!id) return [];
+  return [
+    { url: `https://img.youtube.com/vi/${id}/maxresdefault.jpg`, label: 'Thumbnail HD' },
+    { url: `https://img.youtube.com/vi/${id}/sddefault.jpg`, label: 'Thumbnail SD' },
+    { url: `https://img.youtube.com/vi/${id}/hqdefault.jpg`, label: 'Thumbnail HQ' },
+  ];
+}
+
+function isYouTube(u) { return /youtu\.?be/i.test(u); }
+function isSocialMedia(u) { return /twitter\.com|x\.com|instagram\.com|tiktok\.com|facebook\.com|fb\.watch/i.test(u); }
+
+/* ── HTML parser for media ── */
+function extractFromHTML(html, baseUrl) {
+  const found = new Set();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  /* direct elements */
+  doc.querySelectorAll('img[src],video[src],audio[src],source[src],embed[src]').forEach(e => {
+    try { found.add(new URL(e.getAttribute('src'), baseUrl).href); } catch {}
+  });
+
+  /* srcset */
+  doc.querySelectorAll('[srcset]').forEach(e => {
+    (e.getAttribute('srcset') || '').split(',').forEach(s => {
+      const p = s.trim().split(/\s+/)[0];
+      if (p) try { found.add(new URL(p, baseUrl).href); } catch {}
+    });
+  });
+
+  /* poster */
+  doc.querySelectorAll('video[poster]').forEach(e => {
+    try { found.add(new URL(e.getAttribute('poster'), baseUrl).href); } catch {}
+  });
+
+  /* data-src, data-lazy-src, data-original (lazy load) */
+  doc.querySelectorAll('[data-src],[data-lazy-src],[data-original],[data-full-url],[data-image]').forEach(e => {
+    ['data-src','data-lazy-src','data-original','data-full-url','data-image'].forEach(attr => {
+      const v = e.getAttribute(attr);
+      if (v) try { found.add(new URL(v, baseUrl).href); } catch {}
+    });
+  });
+
+  /* background-image in style attributes */
+  doc.querySelectorAll('[style]').forEach(e => {
+    const m = e.getAttribute('style').match(/url\(['"]?(.*?)['"]?\)/g);
+    if (m) m.forEach(match => {
+      const u = match.replace(/url\(['"]?|['"]?\)/g, '');
+      if (u) try { found.add(new URL(u, baseUrl).href); } catch {}
+    });
+  });
+
+  /* Open Graph & Twitter meta */
+  const metaSelectors = [
+    'meta[property="og:image"]', 'meta[property="og:image:url"]',
+    'meta[property="og:video"]', 'meta[property="og:video:url"]',
+    'meta[property="og:video:secure_url"]', 'meta[property="og:audio"]',
+    'meta[name="twitter:image"]', 'meta[name="twitter:image:src"]',
+    'meta[name="twitter:player:stream"]',
+    'meta[itemprop="image"]', 'meta[itemprop="contentUrl"]',
+  ];
+  doc.querySelectorAll(metaSelectors.join(',')).forEach(e => {
+    const c = e.content || e.getAttribute('content');
+    if (c) try { found.add(new URL(c, baseUrl).href); } catch {}
+  });
+
+  /* JSON-LD */
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
+    try {
+      const j = JSON.parse(s.textContent);
+      extractJsonLd(j, found, baseUrl);
+    } catch {}
+  });
+
+  /* links to media files */
+  doc.querySelectorAll('a[href]').forEach(a => {
+    const href = a.getAttribute('href');
+    if (href && isMedia(href)) {
+      try { found.add(new URL(href, baseUrl).href); } catch {}
+    }
+  });
+
+  /* regex fallback for URLs in raw HTML */
+  const urlRegex = /https?:\/\/[^\s"'<>]+?\.(mp4|webm|mov|jpg|jpeg|png|gif|webp|avif|mp3|m4a|wav|ogg)(?:\?[^\s"'<>]*)?/gi;
+  let rm;
+  while ((rm = urlRegex.exec(html)) !== null) {
+    try { found.add(rm[0]); } catch {}
+  }
+
+  return [...found].filter(u => /^https?:/i.test(u));
+}
+
+function extractJsonLd(obj, set, base) {
+  if (!obj) return;
+  if (Array.isArray(obj)) { obj.forEach(o => extractJsonLd(o, set, base)); return; }
+  if (typeof obj !== 'object') return;
+  ['image','thumbnailUrl','contentUrl','embedUrl','url'].forEach(k => {
+    if (obj[k]) {
+      const vals = Array.isArray(obj[k]) ? obj[k] : [obj[k]];
+      vals.forEach(v => {
+        const s = typeof v === 'string' ? v : v?.url;
+        if (s && isMedia(s)) try { set.add(new URL(s, base).href); } catch {}
+      });
+    }
+  });
+  Object.values(obj).forEach(v => { if (typeof v === 'object') extractJsonLd(v, set, base); });
+}
+
+/* ── dedupe & score ── */
+function dedupeMedia(items) {
+  const seen = new Map();
+  items.forEach(u => {
+    const clean = u.replace(/[?#].*$/, '').toLowerCase();
+    if (!seen.has(clean) || u.length < seen.get(clean).length) {
+      seen.set(clean, u);
+    }
+  });
+  return [...seen.values()];
+}
+
+/* ── render ── */
+let allItems = [];
+let currentFilter = 'semua';
+
+function renderItems(items) {
+  if (!items.length) {
+    $('list').innerHTML = `<div class="empty" style="grid-column:1/-1">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-5.2-5.2m0 0A7.5 7.5 0 105.8 5.8a7.5 7.5 0 0010 10z"/></svg>
+      <p>Tidak ada media ditemukan</p></div>`;
+    return;
+  }
+
+  $('list').innerHTML = items.map(u => {
+    const k = kind(u);
+    const fn = filename(u);
+    const preview = k === 'gambar'
+      ? `<img class="preview" src="${u}" alt="" loading="lazy" onerror="this.outerHTML='<div class=preview-placeholder>${kindEmoji(k)}</div>'">`
+      : k === 'video'
+      ? `<video class="preview" src="${u}" preload="metadata" muted onerror="this.outerHTML='<div class=preview-placeholder>${kindEmoji(k)}</div>'"></video>`
+      : `<div class="preview-placeholder">${kindEmoji(k)}</div>`;
+
+    return `<div class="card">
+      ${preview}
+      <div class="info">
+        <span class="badge ${badgeClass(k)}">${kindEmoji(k)} ${k}</span>
+        <div class="filename">${fn}</div>
+        <a class="dl-btn" href="${u}" download target="_blank" rel="noopener">⬇ Download</a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function showToolbar() {
+  const counts = { semua: allItems.length, video: 0, gambar: 0, audio: 0 };
+  allItems.forEach(u => { counts[kind(u)]++; });
+
+  const types = ['semua','video','gambar','audio'].filter(t => t === 'semua' || counts[t] > 0);
+  if (types.length <= 2) { $('toolbar-wrap').innerHTML = ''; return; }
+
+  $('toolbar-wrap').innerHTML = `<div class="toolbar">${types.map(t =>
+    `<button onclick="filterMedia('${t}')" class="${currentFilter===t?'active':''}">${t === 'semua' ? '📋' : kindEmoji(t)} ${t.charAt(0).toUpperCase()+t.slice(1)} (${counts[t]})</button>`
+  ).join('')}</div>`;
+}
+
+function filterMedia(type) {
+  currentFilter = type;
+  const filtered = type === 'semua' ? allItems : allItems.filter(u => kind(u) === type);
+  renderItems(filtered);
+  showToolbar();
+}
+
+/* ── main ── */
+async function analyze() {
+  let raw = $('url').value.trim();
+  if (!raw) return;
+  if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+
+  $('btn-search').disabled = true;
+  $('status').innerHTML = '<span class="spinner"></span> Mencari media...';
+  $('list').innerHTML = '';
+  $('toolbar-wrap').innerHTML = '';
+  allItems = [];
+  currentFilter = 'semua';
+
+  try {
+    /* 1) Direct media link */
+    if (isMedia(raw)) {
+      allItems = [raw];
+      $('status').textContent = '✅ 1 media ditemukan (link langsung)';
+      renderItems(allItems);
+      return;
+    }
+
+    /* 2) YouTube → thumbnails */
+    if (isYouTube(raw)) {
+      const yt = extractYouTube(raw);
+      if (yt.length) {
+        /* also try to fetch the page for more media */
+        let pageItems = [];
+        try {
+          const html = await fetchWithProxy(raw);
+          pageItems = extractFromHTML(html, raw);
+        } catch {}
+        allItems = dedupeMedia([...yt.map(x => x.url), ...pageItems]);
+        $('status').textContent = `✅ ${allItems.length} media ditemukan dari YouTube`;
+        renderItems(allItems);
+        showToolbar();
+        return;
+      }
+    }
+
+    /* 3) Social media hint */
+    if (isSocialMedia(raw)) {
+      $('status').innerHTML = '<span class="spinner"></span> Mencoba mengambil media dari sosial media...';
+    }
+
+    /* 4) Fetch and parse page */
+    const html = await fetchWithProxy(raw);
+    allItems = dedupeMedia(extractFromHTML(html, raw));
+
+    /* filter out tiny icons/trackers (< 100 chars path likely tracking pixel) */
+    allItems = allItems.filter(u => {
+      const path = new URL(u).pathname;
+      /* keep if it's clearly media by extension */
+      if (isMedia(u)) return true;
+      /* skip tracking pixels and tiny images */
+      if (/pixel|track|beacon|analytics|1x1/i.test(u)) return false;
+      return true;
+    });
+
+    if (!allItems.length) {
+      $('status').textContent = '⚠️ Tidak ada media ditemukan. Coba tempel link langsung ke file media.';
+      renderItems([]);
+    } else {
+      $('status').textContent = `✅ ${allItems.length} media ditemukan`;
+      renderItems(allItems);
+      showToolbar();
+    }
+
+  } catch (e) {
+    $('status').textContent = '❌ Gagal: ' + e.message;
+    renderItems([]);
+  } finally {
+    $('btn-search').disabled = false;
+  }
+}
+
+/* Enter key support */
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+</script>
+</body>
+</html>
