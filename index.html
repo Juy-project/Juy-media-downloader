@@ -1,0 +1,18 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Juy Media Downloader</title>
+<style>body{font-family:system-ui;background:#080808;color:#fff;max-width:900px;margin:auto;padding:24px}h1{color:#a78bfa}input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #444;background:#151515;color:#fff}button,a.btn{display:inline-block;padding:12px 18px;border:0;border-radius:12px;background:#8b5cf6;color:#fff;font-weight:700;margin:10px 8px 10px 0;text-decoration:none}.item{background:#151515;padding:12px;border-radius:12px;margin:8px 0;word-break:break-all}small{color:#bbb}img,video{max-width:100%;max-height:240px;border-radius:10px;display:block;margin:8px 0}</style></head>
+<body><h1>Juy Media Downloader</h1><p>Tempel link video, gambar, atau halaman web. Media publik yang ditemukan akan ditampilkan dengan tombol download.</p>
+<input id=url placeholder="https://..."><br><button onclick=analyze()>Cari media</button><p id=status></p><div id=list></div>
+<p><small>Catatan: situs yang memblokir CORS tidak bisa dipindai dari browser. Konten DRM, berbayar, privat, atau butuh login tidak dibypass. Gunakan untuk konten milikmu atau yang boleh diunduh.</small></p>
+<script>
+const $=id=>document.getElementById(id);
+function isMedia(u){return /\.(mp4|webm|mov|mkv|mp3|m4a|wav|jpg|jpeg|png|gif|webp|avif|svg)(\?|$)/i.test(u)}
+function kind(u){return /\.(jpg|jpeg|png|gif|webp|avif|svg)/i.test(u)?'gambar':/\.(mp3|m4a|wav)/i.test(u)?'audio':'video'}
+function render(items){$('list').innerHTML=items.map(x=>`<div class=item><b>${kind(x)}</b><br><small>${x}</small>${kind(x)==='gambar'?`<img src="${x}">`:kind(x)==='video'?`<video controls src="${x}"></video>`:''}<a class=btn href="${x}" download target=_blank rel=noopener>Download</a></div>`).join('');$('status').textContent=items.length+' media ditemukan'}
+async function analyze(){const raw=$('url').value.trim();if(!raw)return;$('status').textContent='Mencari...';$('list').innerHTML='';
+ if(isMedia(raw)){render([raw]);return}
+ try{const r=await fetch(raw);if(!r.ok)throw Error('HTTP '+r.status);const text=await r.text();const doc=new DOMParser().parseFromString(text,'text/html');const found=new Set();
+ doc.querySelectorAll('img[src],video[src],audio[src],source[src]').forEach(e=>{try{found.add(new URL(e.getAttribute('src'),raw).href)}catch{}});
+ doc.querySelectorAll('meta[property="og:image"],meta[property="og:video"],meta[name="twitter:image"]').forEach(e=>{try{found.add(new URL(e.content,raw).href)}catch{}});
+ const items=[...found].filter(x=>/^https?:/.test(x));if(!items.length)throw Error('Tidak ada media langsung ditemukan di halaman ini');render(items);
+ }catch(e){$('status').textContent='Gagal memindai: '+e.message+'. Situs mungkin memblokir CORS; coba link file medianya langsung.'}}
+</script></body></html>
