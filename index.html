@@ -13,6 +13,7 @@ async function analyze(){const raw=$('url').value.trim();if(!raw)return;$('statu
  if(isMedia(raw)){render([raw]);return}
  try{const r=await fetch(raw);if(!r.ok)throw Error('HTTP '+r.status);const text=await r.text();const doc=new DOMParser().parseFromString(text,'text/html');const found=new Set();
  doc.querySelectorAll('img[src],video[src],audio[src],source[src]').forEach(e=>{try{found.add(new URL(e.getAttribute('src'),raw).href)}catch{}});
+ doc.querySelectorAll('a[href^="/d/"]').forEach(e=>{try{found.add(new URL(e.getAttribute('href'),raw).href)}catch{}});
  doc.querySelectorAll('meta[property="og:image"],meta[property="og:video"],meta[name="twitter:image"]').forEach(e=>{try{found.add(new URL(e.content,raw).href)}catch{}});
  const items=[...found].filter(x=>/^https?:/.test(x));if(!items.length)throw Error('Tidak ada media langsung ditemukan di halaman ini');render(items);
  }catch(e){$('status').textContent='Gagal memindai: '+e.message+'. Situs mungkin memblokir CORS; coba link file medianya langsung.'}}
