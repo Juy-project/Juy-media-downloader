@@ -22,6 +22,7 @@ export default {
     for (const m of html.matchAll(/(?:src|href)=["']([^"']+\.(?:mp4|webm|mov|mp3|m4a|jpg|jpeg|png|gif|webp)(?:\?[^"']*)?)["']/gi)) {
       try { found.add(new URL(m[1], page.href).href); } catch {}
     }
+    for (const m of html.matchAll(/href=["'](\/d\/[^"']+)["']/gi)) { try { found.add(new URL(m[1], page.href).href); } catch {} }
     return Response.json({ items: [...found] }, { headers: cors });
   }
 };
