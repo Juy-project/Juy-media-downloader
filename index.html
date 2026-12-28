@@ -36,13 +36,11 @@ header p{color:#a1a1aa;font-size:.88rem}
 .badge-video{background:#1e1b4b;color:#818cf8}
 .badge-gambar{background:#1a2e05;color:#84cc16}
 .badge-audio{background:#2e1065;color:#c084fc}
+.badge-stream{background:#7c2d12;color:#fb923c}
 .card .filename{font-size:.78rem;color:#71717a;word-break:break-all;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .label{font-size:.82rem;color:#d4d4d8;margin-bottom:8px;font-weight:500}
-.btn-row{display:flex;gap:6px}
-.card .dl-btn{flex:1;display:block;text-align:center;padding:10px;border-radius:10px;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:600;font-size:.82rem;transition:opacity .2s;border:0;cursor:pointer}
+.card .dl-btn{display:block;text-align:center;padding:10px;border-radius:10px;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:600;font-size:.82rem;transition:opacity .2s;border:0;cursor:pointer;margin-bottom:6px}
 .card .dl-btn:hover{opacity:.85}
-.card .dl-btn.alt{background:#27272a;color:#d4d4d8}
-.card .dl-btn.alt:hover{background:#3f3f46}
 .card .dl-btn.cobalt{background:#0f766e;color:#fff}
 .card .dl-btn.cobalt:hover{background:#0d9488}
 .cobalt-box{background:#18181b;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px;text-align:center}
@@ -50,9 +48,10 @@ header p{color:#a1a1aa;font-size:.88rem}
 .cobalt-box a{display:inline-block;padding:12px 24px;border-radius:12px;background:#0f766e;color:#fff;text-decoration:none;font-weight:700;font-size:.95rem;transition:opacity .2s}
 .cobalt-box a:hover{opacity:.85}
 .empty{text-align:center;padding:40px 20px;color:#52525b;grid-column:1/-1}
+.scan-log{background:#09090b;border:1px solid #1e1b2e;border-radius:10px;padding:10px 14px;margin-top:10px;font-size:.75rem;color:#52525b;max-height:120px;overflow-y:auto;line-height:1.6}
+.scan-log b{color:#a78bfa}
 footer{text-align:center;padding:28px 0 16px;color:#3f3f46;font-size:.75rem}
 footer a{color:#6d28d9}
-.method-tag{display:inline-block;padding:2px 6px;border-radius:4px;font-size:.65rem;background:#27272a;color:#71717a;margin-left:6px}
 @media(max-width:500px){
   .input-row{flex-direction:column}
   .grid{grid-template-columns:1fr}
@@ -74,26 +73,20 @@ footer a{color:#6d28d9}
       <button id="btn-search" onclick="analyze()">Cari</button>
     </div>
     <div class="platforms">
-      <span>YouTube</span>
-      <span>TikTok</span>
-      <span>Instagram</span>
-      <span>Twitter/X</span>
-      <span>Facebook</span>
-      <span>Reddit</span>
-      <span>Pinterest</span>
-      <span>Halaman Web</span>
-      <span>Link Langsung</span>
+      <span>YouTube</span><span>TikTok</span><span>Instagram</span><span>Twitter/X</span>
+      <span>Facebook</span><span>Reddit</span><span>Pinterest</span>
+      <span>Halaman Web</span><span>Link Langsung</span><span>Embedded Player</span>
     </div>
   </div>
 
   <div id="status"></div>
   <div id="cobalt-wrap"></div>
   <div id="toolbar-wrap"></div>
+  <div id="scan-log-wrap"></div>
   <div id="list" class="grid"></div>
 
   <footer>
-    <p>Dibuat oleh <a href="https://github.com/Juy-project" target="_blank">Juy Project</a><br>
-    Hanya untuk konten publik yang boleh diunduh. Konten DRM/privat/berbayar tidak dibypass.</p>
+    <p>Dibuat oleh <a href="https://github.com/Juy-project" target="_blank">Juy Project</a></p>
   </footer>
 </div>
 
@@ -101,279 +94,407 @@ footer a{color:#6d28d9}
 const $=id=>document.getElementById(id);
 
 /* ── extension lists ── */
-const VIDEO_EXT = /\.(mp4|webm|mov|mkv|avi|flv|wmv|m4v|3gp|ts|m3u8)(\?|#|$)/i;
+const VIDEO_EXT = /\.(mp4|webm|mov|mkv|avi|flv|wmv|m4v|3gp|ts)(\?|#|$)/i;
+const STREAM_EXT = /\.(m3u8|mpd)(\?|#|$)/i;
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|svg|bmp|tiff|ico|heic)(\?|#|$)/i;
 const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|flac|aac|wma|opus)(\?|#|$)/i;
 
-function isMedia(u) { return VIDEO_EXT.test(u) || IMAGE_EXT.test(u) || AUDIO_EXT.test(u); }
+function isMedia(u) { return VIDEO_EXT.test(u)||IMAGE_EXT.test(u)||AUDIO_EXT.test(u)||STREAM_EXT.test(u); }
 function kindFromUrl(u) {
   if (IMAGE_EXT.test(u)) return 'gambar';
   if (AUDIO_EXT.test(u)) return 'audio';
+  if (STREAM_EXT.test(u)) return 'stream';
   return 'video';
 }
-
 function filename(u) {
-  try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || u).substring(0, 80); }
-  catch { return u.substring(0, 80); }
+  try { return decodeURIComponent(new URL(u).pathname.split('/').pop()||u).substring(0,80); }
+  catch { return u.substring(0,80); }
+}
+
+/* ── scan log ── */
+const scanSteps = [];
+function logScan(msg) { scanSteps.push(msg); }
+function showScanLog() {
+  if (!scanSteps.length) return;
+  $('scan-log-wrap').innerHTML = `<div class="scan-log"><b>Scan log:</b><br>${scanSteps.join('<br>')}</div>`;
 }
 
 /* ── Platform detection ── */
 const PLATFORMS = {
-  youtube:   u => /youtu\.?be/i.test(u),
-  tiktok:    u => /tiktok\.com/i.test(u),
-  instagram: u => /instagram\.com|instagr\.am/i.test(u),
-  twitter:   u => /twitter\.com|x\.com/i.test(u),
-  facebook:  u => /facebook\.com|fb\.watch|fb\.com/i.test(u),
-  reddit:    u => /reddit\.com|redd\.it/i.test(u),
-  pinterest: u => /pinterest\./i.test(u),
-  vimeo:     u => /vimeo\.com/i.test(u),
-  dailymotion: u => /dailymotion\.com|dai\.ly/i.test(u),
-  soundcloud: u => /soundcloud\.com/i.test(u),
-  bilibili:  u => /bilibili\.com|b23\.tv/i.test(u),
-  twitch:    u => /twitch\.tv|clips\.twitch/i.test(u),
-  snapchat:  u => /snapchat\.com/i.test(u),
-  tumblr:    u => /tumblr\.com/i.test(u),
-  threads:   u => /threads\.net/i.test(u),
-  bluesky:   u => /bsky\.app/i.test(u),
+  youtube:   u=>/youtu\.?be/i.test(u),
+  tiktok:    u=>/tiktok\.com/i.test(u),
+  instagram: u=>/instagram\.com|instagr\.am/i.test(u),
+  twitter:   u=>/twitter\.com|x\.com/i.test(u),
+  facebook:  u=>/facebook\.com|fb\.watch|fb\.com/i.test(u),
+  reddit:    u=>/reddit\.com|redd\.it/i.test(u),
+  pinterest: u=>/pinterest\./i.test(u),
+  vimeo:     u=>/vimeo\.com/i.test(u),
+  dailymotion: u=>/dailymotion\.com|dai\.ly/i.test(u),
+  soundcloud: u=>/soundcloud\.com/i.test(u),
+  bilibili:  u=>/bilibili\.com|b23\.tv/i.test(u),
+  twitch:    u=>/twitch\.tv|clips\.twitch/i.test(u),
+  snapchat:  u=>/snapchat\.com/i.test(u),
+  tumblr:    u=>/tumblr\.com/i.test(u),
+  threads:   u=>/threads\.net/i.test(u),
+  bluesky:   u=>/bsky\.app/i.test(u),
 };
-
 function detectPlatform(url) {
-  for (const [name, test] of Object.entries(PLATFORMS)) {
-    if (test(url)) return name;
-  }
+  for (const [n,t] of Object.entries(PLATFORMS)) if(t(url)) return n;
   return null;
 }
-
-function isSocialMedia(url) { return detectPlatform(url) !== null; }
-
-const COBALT_SUPPORTED = ['youtube','tiktok','instagram','twitter','facebook','reddit',
-  'pinterest','vimeo','dailymotion','soundcloud','bilibili','twitch','snapchat',
-  'tumblr','threads','bluesky'];
+const COBALT_SUPPORTED = Object.keys(PLATFORMS);
 
 /* ── CORS proxies ── */
 const PROXIES = [
-  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  u => 'https://corsproxy.io/?' + encodeURIComponent(u),
-  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+  u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+  u=>'https://corsproxy.io/?'+encodeURIComponent(u),
+  u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),
 ];
-
-async function fetchWithProxy(url, timeout=12000) {
+async function fetchWithProxy(url, timeout=15000) {
   try {
-    const r = await fetch(url, { mode:'cors', signal:AbortSignal.timeout(8000) });
-    if (r.ok) return await r.text();
-  } catch {}
+    const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(8000)});
+    if(r.ok) return await r.text();
+  } catch{}
   for (const proxy of PROXIES) {
     try {
-      const r = await fetch(proxy(url), { signal:AbortSignal.timeout(timeout) });
-      if (r.ok) return await r.text();
-    } catch {}
+      const r=await fetch(proxy(url),{signal:AbortSignal.timeout(timeout)});
+      if(r.ok) return await r.text();
+    } catch{}
   }
   return null;
 }
-
-async function fetchJsonWithProxy(url, timeout=12000) {
+async function fetchJsonWithProxy(url, timeout=15000) {
   try {
-    const r = await fetch(url, { mode:'cors', signal:AbortSignal.timeout(8000) });
-    if (r.ok) return await r.json();
-  } catch {}
+    const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(8000)});
+    if(r.ok) return await r.json();
+  } catch{}
   for (const proxy of PROXIES) {
     try {
-      const r = await fetch(proxy(url), { signal:AbortSignal.timeout(timeout) });
-      if (r.ok) return await r.json();
-    } catch {}
+      const r=await fetch(proxy(url),{signal:AbortSignal.timeout(timeout)});
+      if(r.ok) return await r.json();
+    } catch{}
   }
   return null;
 }
 
 /* ── YouTube ── */
 function extractYouTubeId(url) {
-  const m = url.match(/(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
-  return m ? m[1] : null;
+  const m=url.match(/(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
+  return m?m[1]:null;
 }
 
 /* ── Twitter/X via fxtwitter ── */
 async function fetchTwitterMedia(url) {
-  const items = [];
+  const items=[];
   try {
-    const tweetUrl = url.replace(/twitter\.com|x\.com/i, 'api.fxtwitter.com');
-    const data = await fetchJsonWithProxy(tweetUrl);
-    if (data?.tweet?.media?.all) {
-      for (const m of data.tweet.media.all) {
-        if (m.url) items.push({ url: m.url, kind: m.type === 'photo' ? 'gambar' : 'video', label: m.type === 'photo' ? 'Foto' : 'Video' });
-        if (m.thumbnail_url) items.push({ url: m.thumbnail_url, kind: 'gambar', label: 'Thumbnail' });
-      }
-    } else if (data?.tweet?.media?.photos) {
-      for (const p of data.tweet.media.photos) {
-        if (p.url) items.push({ url: p.url, kind: 'gambar', label: 'Foto' });
+    const tweetUrl=url.replace(/twitter\.com|x\.com/i,'api.fxtwitter.com');
+    const data=await fetchJsonWithProxy(tweetUrl);
+    if(data?.tweet?.media?.all) {
+      for(const m of data.tweet.media.all) {
+        if(m.url) items.push({url:m.url,kind:m.type==='photo'?'gambar':'video',label:m.type==='photo'?'Foto':'Video'});
+        if(m.thumbnail_url) items.push({url:m.thumbnail_url,kind:'gambar',label:'Thumbnail'});
       }
     }
-    if (data?.tweet?.media?.videos) {
-      for (const v of data.tweet.media.videos) {
-        if (v.url) items.push({ url: v.url, kind: 'video', label: 'Video' });
-        if (v.thumbnail_url) items.push({ url: v.thumbnail_url, kind: 'gambar', label: 'Thumbnail' });
-      }
+    if(data?.tweet?.media?.photos) for(const p of data.tweet.media.photos) {
+      if(p.url&&!items.some(i=>i.url===p.url)) items.push({url:p.url,kind:'gambar',label:'Foto'});
     }
-  } catch {}
+    if(data?.tweet?.media?.videos) for(const v of data.tweet.media.videos) {
+      if(v.url&&!items.some(i=>i.url===v.url)) items.push({url:v.url,kind:'video',label:'Video'});
+      if(v.thumbnail_url&&!items.some(i=>i.url===v.thumbnail_url)) items.push({url:v.thumbnail_url,kind:'gambar',label:'Thumbnail'});
+    }
+  } catch{}
   return items;
 }
 
 /* ── VKrDownloader API ── */
 async function fetchVKrDownloader(url) {
-  const items = [];
+  const items=[];
   try {
-    const apiUrl = 'https://vkrdownloader.org/server/?api_key=vkrdownloader&vkr=' + encodeURIComponent(url);
-    const data = await fetchJsonWithProxy(apiUrl, 15000);
-    if (data?.data) {
-      /* video downloads */
-      if (data.data.downloads && Array.isArray(data.data.downloads)) {
-        for (const dl of data.data.downloads) {
-          if (dl.url) {
-            items.push({
-              url: dl.url,
-              kind: 'video',
-              label: dl.format_id || dl.quality || 'Video'
-            });
-          }
-        }
+    const apiUrl='https://vkrdownloader.org/server/?api_key=vkrdownloader&vkr='+encodeURIComponent(url);
+    const data=await fetchJsonWithProxy(apiUrl,20000);
+    if(data?.data) {
+      if(Array.isArray(data.data.downloads)) for(const dl of data.data.downloads) {
+        if(dl.url) items.push({url:dl.url,kind:'video',label:dl.format_id||dl.quality||'Video'});
       }
-      /* thumbnail */
-      if (data.data.thumbnail) {
-        items.push({ url: data.data.thumbnail, kind: 'gambar', label: 'Thumbnail' });
-      }
-      /* single URL */
-      if (data.data.url && !items.some(i => i.url === data.data.url)) {
-        items.push({ url: data.data.url, kind: 'video', label: 'Video' });
-      }
+      if(data.data.thumbnail) items.push({url:data.data.thumbnail,kind:'gambar',label:'Thumbnail'});
+      if(data.data.url&&!items.some(i=>i.url===data.data.url)) items.push({url:data.data.url,kind:'video',label:'Video'});
     }
-  } catch {}
+  } catch{}
   return items;
 }
 
-/* ── HTML parser for media ── */
+/* ══════════════════════════════════════════════════
+   DEEP HTML PARSER - Scan semua kemungkinan media
+   ══════════════════════════════════════════════════ */
 function extractFromHTML(html, baseUrl) {
   const found = new Set();
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = new DOMParser().parseFromString(html,'text/html');
+  let count = 0;
 
-  doc.querySelectorAll('img[src],video[src],audio[src],source[src],embed[src]').forEach(e => {
-    try { found.add(new URL(e.getAttribute('src'), baseUrl).href); } catch {}
-  });
-
-  doc.querySelectorAll('[srcset]').forEach(e => {
-    (e.getAttribute('srcset') || '').split(',').forEach(s => {
-      const p = s.trim().split(/\s+/)[0];
-      if (p) try { found.add(new URL(p, baseUrl).href); } catch {}
-    });
-  });
-
-  doc.querySelectorAll('video[poster]').forEach(e => {
-    try { found.add(new URL(e.getAttribute('poster'), baseUrl).href); } catch {}
-  });
-
-  doc.querySelectorAll('[data-src],[data-lazy-src],[data-original],[data-full-url],[data-image],[data-video-src]').forEach(e => {
-    ['data-src','data-lazy-src','data-original','data-full-url','data-image','data-video-src'].forEach(attr => {
-      const v = e.getAttribute(attr);
-      if (v) try { found.add(new URL(v, baseUrl).href); } catch {}
-    });
-  });
-
-  doc.querySelectorAll('[style]').forEach(e => {
-    const m = e.getAttribute('style').match(/url\(['"]?(.*?)['"]?\)/g);
-    if (m) m.forEach(match => {
-      const u = match.replace(/url\(['"]?|['"]?\)/g, '');
-      if (u && !/^data:/i.test(u)) try { found.add(new URL(u, baseUrl).href); } catch {}
-    });
-  });
-
-  const metaSel = [
-    'meta[property="og:image"]','meta[property="og:image:url"]',
-    'meta[property="og:video"]','meta[property="og:video:url"]',
-    'meta[property="og:video:secure_url"]','meta[property="og:audio"]',
-    'meta[name="twitter:image"]','meta[name="twitter:image:src"]',
-    'meta[name="twitter:player:stream"]',
-    'meta[itemprop="image"]','meta[itemprop="contentUrl"]',
-    'meta[itemprop="thumbnailUrl"]',
-  ];
-  doc.querySelectorAll(metaSel.join(',')).forEach(e => {
-    const c = e.content || e.getAttribute('content');
-    if (c) try { found.add(new URL(c, baseUrl).href); } catch {}
-  });
-
-  doc.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
-    try { extractJsonLd(JSON.parse(s.textContent), found, baseUrl); } catch {}
-  });
-
-  doc.querySelectorAll('a[href]').forEach(a => {
-    const href = a.getAttribute('href');
-    if (href && isMedia(href)) try { found.add(new URL(href, baseUrl).href); } catch {}
-  });
-
-  const urlRx = /https?:\/\/[^\s"'<>]+?\.(mp4|webm|mov|jpg|jpeg|png|gif|webp|avif|mp3|m4a|wav|ogg)(?:\?[^\s"'<>]*)?/gi;
-  let rm;
-  while ((rm = urlRx.exec(html)) !== null) {
-    try { found.add(rm[0]); } catch {}
+  function addUrl(u) {
+    if(!u||/^(data:|javascript:|about:|blob:)/i.test(u)) return;
+    try { found.add(new URL(u,baseUrl).href); count++; } catch{}
   }
 
-  return [...found].filter(u => /^https?:/i.test(u));
+  /* 1) Standard media elements */
+  doc.querySelectorAll('img[src],video[src],audio[src],source[src],embed[src],object[data]').forEach(e=>{
+    addUrl(e.getAttribute('src')||e.getAttribute('data'));
+  });
+  logScan(`[1] Elemen media standar: ${count} URL`); const c1=count;
+
+  /* 2) srcset */
+  doc.querySelectorAll('[srcset]').forEach(e=>{
+    (e.getAttribute('srcset')||'').split(',').forEach(s=>{
+      const p=s.trim().split(/\s+/)[0];
+      if(p) addUrl(p);
+    });
+  });
+  logScan(`[2] Srcset: ${count-c1} URL baru`); const c2=count;
+
+  /* 3) Video poster */
+  doc.querySelectorAll('video[poster]').forEach(e=>addUrl(e.getAttribute('poster')));
+
+  /* 4) Lazy-load & data attributes (sangat luas) */
+  const dataAttrs = ['data-src','data-lazy-src','data-original','data-full-url','data-image',
+    'data-video-src','data-poster','data-thumb','data-thumbnail','data-bg','data-background',
+    'data-srcset','data-lazy','data-url','data-file','data-media','data-hd-src','data-sd-src',
+    'data-high-src','data-low-src','data-mobile-src','data-desktop-src','data-fallback-src',
+    'data-zoom-image','data-large-file-url','data-medium-file-url','data-orig-file',
+    'data-animated-url','data-video-url','data-stream-url','data-content-url',
+    'data-preview','data-preview-url','data-cover','data-cover-url'];
+  doc.querySelectorAll('*').forEach(el=>{
+    for(const attr of dataAttrs) {
+      const v=el.getAttribute(attr);
+      if(v&&/^https?:|^\//i.test(v)) addUrl(v);
+    }
+    /* any data-* that looks like a URL */
+    for(const attr of el.getAttributeNames()) {
+      if(attr.startsWith('data-')) {
+        const v=el.getAttribute(attr);
+        if(v&&/^https?:\/\/.+\.(mp4|webm|mov|jpg|jpeg|png|gif|webp|avif|mp3|m4a|m3u8|mpd)/i.test(v)) addUrl(v);
+      }
+    }
+  });
+  logScan(`[4] Data attributes: ${count-c2} URL baru`); const c4=count;
+
+  /* 5) Background images in inline styles */
+  doc.querySelectorAll('[style]').forEach(e=>{
+    const m=e.getAttribute('style').match(/url\(['"]?(.*?)['"]?\)/g);
+    if(m) m.forEach(match=>{
+      const u=match.replace(/url\(['"]?|['"]?\)/g,'');
+      if(u&&!/^data:/i.test(u)) addUrl(u);
+    });
+  });
+
+  /* 6) Background images in <style> blocks */
+  doc.querySelectorAll('style').forEach(s=>{
+    const m=s.textContent.match(/url\(['"]?(https?:\/\/[^'")\s]+)['"]?\)/gi);
+    if(m) m.forEach(match=>{
+      const u=match.replace(/url\(['"]?|['"]?\)/g,'');
+      addUrl(u);
+    });
+  });
+  logScan(`[5-6] CSS backgrounds: ${count-c4} URL baru`); const c6=count;
+
+  /* 7) Meta tags (OG, Twitter, schema) */
+  const metaSel=['meta[property="og:image"]','meta[property="og:image:url"]','meta[property="og:image:secure_url"]',
+    'meta[property="og:video"]','meta[property="og:video:url"]','meta[property="og:video:secure_url"]',
+    'meta[property="og:audio"]','meta[property="og:audio:url"]','meta[property="og:audio:secure_url"]',
+    'meta[name="twitter:image"]','meta[name="twitter:image:src"]','meta[name="twitter:player:stream"]',
+    'meta[name="twitter:player"]',
+    'meta[itemprop="image"]','meta[itemprop="contentUrl"]','meta[itemprop="thumbnailUrl"]',
+    'meta[itemprop="url"]','meta[name="thumbnail"]','meta[name="medium"]',
+    'link[rel="image_src"]','link[rel="video_src"]','link[rel="preload"][as="image"]',
+    'link[rel="preload"][as="video"]','link[rel="preload"][as="audio"]',
+    'link[rel="preload"][as="fetch"]'];
+  doc.querySelectorAll(metaSel.join(',')).forEach(e=>{
+    addUrl(e.content||e.getAttribute('content')||e.getAttribute('href'));
+  });
+  logScan(`[7] Meta/link tags: ${count-c6} URL baru`); const c7=count;
+
+  /* 8) JSON-LD structured data */
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach(s=>{
+    try { extractJsonLd(JSON.parse(s.textContent),found,baseUrl); } catch{}
+  });
+  logScan(`[8] JSON-LD: ${count-c7} URL baru`); const c8=count;
+
+  /* 9) Links to media files */
+  doc.querySelectorAll('a[href]').forEach(a=>{
+    const href=a.getAttribute('href');
+    if(href&&isMedia(href)) addUrl(href);
+  });
+
+  /* 10) iframes — extract src for embed URLs */
+  doc.querySelectorAll('iframe[src]').forEach(f=>{
+    const src=f.getAttribute('src');
+    if(!src) return;
+    addUrl(src); // the iframe URL itself
+    /* try to resolve embed to media */
+    const yt=src.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/);
+    if(yt) {
+      addUrl(`https://img.youtube.com/vi/${yt[1]}/maxresdefault.jpg`);
+      addUrl(`https://img.youtube.com/vi/${yt[1]}/hqdefault.jpg`);
+    }
+    const vim=src.match(/player\.vimeo\.com\/video\/(\d+)/);
+    if(vim) addUrl(`https://vumbnail.com/${vim[1]}.jpg`);
+    const dm=src.match(/dailymotion\.com\/embed\/video\/([a-zA-Z0-9]+)/);
+    if(dm) addUrl(`https://www.dailymotion.com/thumbnail/video/${dm[1]}`);
+  });
+  logScan(`[9-10] Links & iframes: ${count-c8} URL baru`); const c10=count;
+
+  /* 11) DEEP SCAN: search ALL script contents for media URLs */
+  const allScriptText = [];
+  doc.querySelectorAll('script:not([type="application/ld+json"])').forEach(s=>{
+    if(s.textContent.length>10) allScriptText.push(s.textContent);
+  });
+  const bigScript = allScriptText.join('\n');
+
+  /* 11a) Direct URL regex in scripts — very aggressive */
+  const urlPatterns = [
+    /* standard media files */
+    /https?:\/\/[^\s"'`<>\])}]+?\.(mp4|webm|mov|mkv|avi|flv|m4v|3gp|ts|m3u8|mpd|jpg|jpeg|png|gif|webp|avif|svg|bmp|mp3|m4a|wav|ogg|flac|aac|opus)(?:\?[^\s"'`<>\])}]*)?/gi,
+    /* CDN patterns */
+    /https?:\/\/[^\s"'`<>]+?(?:video|media|stream|cdn|asset|upload|content|image|img|pic|photo|thumb)[^\s"'`<>]*?\.(mp4|webm|jpg|jpeg|png|gif|webp|m3u8|mpd)(?:\?[^\s"'`<>]*)?/gi,
+  ];
+  for(const rx of urlPatterns) {
+    let m; rx.lastIndex=0;
+    while((m=rx.exec(bigScript))!==null) {
+      let u=m[0].replace(/\\u002F/gi,'/').replace(/\\\//g,'/');
+      addUrl(u);
+    }
+  }
+
+  /* 11b) escaped URLs in scripts (JSON strings) */
+  const escapedUrlRx = /(?:https?:\\\/\\\/|https?:%2F%2F)[^\s"'`<>\\]+/gi;
+  let em;
+  while((em=escapedUrlRx.exec(bigScript))!==null) {
+    let u=em[0].replace(/\\\//g,'/').replace(/%2F/gi,'/').replace(/%3A/gi,':');
+    if(isMedia(u)) addUrl(u);
+  }
+
+  /* 11c) video player configs in scripts */
+  const playerPatterns = [
+    /* JWPlayer */
+    /(?:file|sources?|url|src|stream|video_url|video|mp4|hls|dash)\s*[:=]\s*['"](https?:\/\/[^'"]+)['"]/gi,
+    /* video.js, plyr, flowplayer */
+    /(?:src|source|poster|image|thumbnail|thumb|cover|preview)\s*[:=]\s*['"](https?:\/\/[^'"]+\.(?:mp4|webm|m3u8|mpd|jpg|jpeg|png|gif|webp)(?:\?[^'"]*)?)['"]/gi,
+    /* generic JSON "url": "..." patterns */
+    /"(?:video_url|videoUrl|video_src|videoSrc|streamUrl|stream_url|hlsUrl|dashUrl|downloadUrl|download_url|mediaUrl|media_url|fileUrl|file_url|playUrl|play_url|sourceUrl|source_url|mp4Url|hlsSrc|dashSrc|contentUrl|content_url|previewUrl|preview_url|posterUrl|poster_url|imageUrl|image_url|thumbnailUrl|thumbnail_url|coverUrl|cover_url|photoUrl|photo_url|picUrl|pic_url|imgUrl|img_url|hdUrl|hd_url|sdUrl|sd_url)"\s*:\s*"(https?:\/\/[^"]+)"/gi,
+  ];
+  for(const rx of playerPatterns) {
+    let m; rx.lastIndex=0;
+    while((m=rx.exec(bigScript))!==null) {
+      let u=m[1].replace(/\\\//g,'/');
+      addUrl(u);
+    }
+  }
+
+  /* 11d) find JSON objects with media in scripts */
+  const jsonBlocks = bigScript.match(/\{[^{}]*(?:"(?:mp4|video|source|file|stream|url|src|hls|dash|m3u8|image|thumbnail|poster)"[^{}]*){1,}\}/gi);
+  if(jsonBlocks) {
+    for(const block of jsonBlocks) {
+      const urls = block.match(/https?:\/\/[^\s"'\\]+/g);
+      if(urls) urls.forEach(u=>{ if(isMedia(u.replace(/\\\//g,'/'))) addUrl(u.replace(/\\\//g,'/')); });
+    }
+  }
+  logScan(`[11] Deep script scan: ${count-c10} URL baru`); const c11=count;
+
+  /* 12) HTML comments that might hide media */
+  const comments = html.match(/<!--[\s\S]*?-->/g);
+  if(comments) for(const c of comments) {
+    const urls = c.match(/https?:\/\/[^\s"'<>]+?\.(mp4|webm|jpg|jpeg|png|gif|webp|m3u8)/gi);
+    if(urls) urls.forEach(u=>addUrl(u));
+  }
+
+  /* 13) noscript fallbacks */
+  doc.querySelectorAll('noscript').forEach(ns=>{
+    const inner = new DOMParser().parseFromString(ns.textContent,'text/html');
+    inner.querySelectorAll('img[src],video[src],source[src]').forEach(e=>addUrl(e.getAttribute('src')));
+  });
+
+  /* 14) picture > source elements */
+  doc.querySelectorAll('picture source[srcset]').forEach(s=>{
+    (s.getAttribute('srcset')||'').split(',').forEach(part=>{
+      const p=part.trim().split(/\s+/)[0];
+      if(p) addUrl(p);
+    });
+  });
+
+  logScan(`[12-14] Comments, noscript, picture: ${count-c11} URL baru`);
+  logScan(`<b>Total URL mentah: ${count}</b>`);
+
+  return [...found].filter(u=>/^https?:/i.test(u));
 }
 
 function extractJsonLd(obj, set, base) {
-  if (!obj) return;
-  if (Array.isArray(obj)) { obj.forEach(o => extractJsonLd(o, set, base)); return; }
-  if (typeof obj !== 'object') return;
-  ['image','thumbnailUrl','contentUrl','embedUrl','url'].forEach(k => {
-    if (obj[k]) {
-      const vals = Array.isArray(obj[k]) ? obj[k] : [obj[k]];
-      vals.forEach(v => {
-        const s = typeof v === 'string' ? v : v?.url;
-        if (s && isMedia(s)) try { set.add(new URL(s, base).href); } catch {}
+  if(!obj) return;
+  if(Array.isArray(obj)){obj.forEach(o=>extractJsonLd(o,set,base));return;}
+  if(typeof obj!=='object') return;
+  ['image','thumbnailUrl','contentUrl','embedUrl','url','video','audio',
+   'logo','photo','poster','sharedContent','associatedMedia'].forEach(k=>{
+    if(obj[k]){
+      const vals=Array.isArray(obj[k])?obj[k]:[obj[k]];
+      vals.forEach(v=>{
+        const s=typeof v==='string'?v:v?.url||v?.contentUrl;
+        if(s) try{set.add(new URL(s,base).href);}catch{}
       });
     }
   });
-  Object.values(obj).forEach(v => { if (typeof v === 'object') extractJsonLd(v, set, base); });
+  Object.values(obj).forEach(v=>{if(typeof v==='object')extractJsonLd(v,set,base);});
 }
 
-/* ── dedupe ── */
+/* ── dedupe & filter ── */
 function dedupeMedia(items) {
-  const seen = new Map();
-  items.forEach(u => {
-    const clean = u.replace(/[?#].*$/, '').toLowerCase();
-    if (!seen.has(clean) || u.length < seen.get(clean).length) seen.set(clean, u);
+  const seen=new Map();
+  items.forEach(u=>{
+    const clean=u.replace(/[?#].*$/,'').toLowerCase();
+    if(!seen.has(clean)||u.length<seen.get(clean).length) seen.set(clean,u);
   });
   return [...seen.values()];
 }
 
-/* ── render ── */
-let allCards = []; // {url, kind, label?}
-let currentFilter = 'semua';
+function filterJunk(urls) {
+  return urls.filter(u=>{
+    /* skip tiny tracking pixels, analytics, icons */
+    if(/pixel|track|beacon|analytics|1x1|spacer|blank\.|transparent\.|\.gif$/i.test(u)&&
+       !/giphy|tenor|imgur/i.test(u)) return false;
+    /* skip common non-media */
+    if(/favicon|apple-touch-icon|site\.webmanifest|robots\.txt|sitemap/i.test(u)) return false;
+    /* skip very short filenames that are likely icons */
+    const fn=u.split('/').pop().split('?')[0];
+    if(fn.length<4&&IMAGE_EXT.test(u)) return false;
+    return true;
+  });
+}
 
-function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+/* ── render ── */
+let allCards=[];
+let currentFilter='semua';
+
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 
 function renderCards(cards) {
-  if (!cards.length) {
-    $('list').innerHTML = '<div class="empty"><p>Tidak ada media ditemukan</p></div>';
-    return;
-  }
-  $('list').innerHTML = cards.map(c => {
-    const k = c.kind || kindFromUrl(c.url);
-    const fn = c.label || filename(c.url);
-    const safeUrl = escHtml(c.url);
+  if(!cards.length){$('list').innerHTML='<div class="empty"><p>Tidak ada media ditemukan</p></div>';return;}
+  $('list').innerHTML = cards.map(c=>{
+    const k=c.kind||kindFromUrl(c.url);
+    const safeUrl=escHtml(c.url);
     let preview;
-    if (k === 'gambar') {
-      preview = `<img class="preview" src="${safeUrl}" alt="" loading="lazy" onerror="this.outerHTML='<div class=preview-placeholder>&#x1f5bc;&#xfe0f;</div>'">`;
-    } else if (k === 'video') {
-      preview = `<video class="preview" src="${safeUrl}" preload="metadata" muted onerror="this.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>`;
+    if(k==='gambar'){
+      preview=`<img class="preview" src="${safeUrl}" alt="" loading="lazy" onerror="this.outerHTML='<div class=preview-placeholder>&#x1f5bc;&#xfe0f;</div>'">`;
+    } else if(k==='video'){
+      preview=`<video class="preview" src="${safeUrl}" preload="metadata" muted onerror="this.outerHTML='<div class=preview-placeholder>&#x1f3ac;</div>'"></video>`;
+    } else if(k==='stream'){
+      preview='<div class="preview-placeholder">&#x1f4e1;</div>';
     } else {
-      preview = '<div class="preview-placeholder">&#x1f3b5;</div>';
+      preview='<div class="preview-placeholder">&#x1f3b5;</div>';
     }
-
-    const badgeCls = k === 'gambar' ? 'badge-gambar' : k === 'audio' ? 'badge-audio' : 'badge-video';
-    const emoji = k === 'gambar' ? '&#x1f5bc;&#xfe0f;' : k === 'audio' ? '&#x1f3b5;' : '&#x1f3ac;';
-
+    const badgeMap={gambar:'badge-gambar',audio:'badge-audio',stream:'badge-stream',video:'badge-video'};
+    const emojiMap={gambar:'&#x1f5bc;&#xfe0f;',audio:'&#x1f3b5;',stream:'&#x1f4e1;',video:'&#x1f3ac;'};
     return `<div class="card">
       ${preview}
       <div class="info">
-        <span class="badge ${badgeCls}">${emoji} ${k}</span>
-        ${c.label ? `<div class="label">${escHtml(c.label)}</div>` : ''}
+        <span class="badge ${badgeMap[k]||'badge-video'}">${emojiMap[k]||'&#x1f3ac;'} ${k}</span>
+        ${c.label?`<div class="label">${escHtml(c.label)}</div>`:''}
         <div class="filename">${escHtml(filename(c.url))}</div>
         <a class="dl-btn" href="${safeUrl}" download target="_blank" rel="noopener">&#x2b07; Download</a>
       </div>
@@ -382,176 +503,210 @@ function renderCards(cards) {
 }
 
 function showToolbar() {
-  const counts = { semua: allCards.length, video: 0, gambar: 0, audio: 0 };
-  allCards.forEach(c => { const k = c.kind || kindFromUrl(c.url); counts[k]++; });
-  const types = ['semua','video','gambar','audio'].filter(t => t === 'semua' || counts[t] > 0);
-  if (types.length <= 2) { $('toolbar-wrap').innerHTML = ''; return; }
-  const emoji = { semua:'&#x1f4cb;', video:'&#x1f3ac;', gambar:'&#x1f5bc;&#xfe0f;', audio:'&#x1f3b5;' };
-  $('toolbar-wrap').innerHTML = `<div class="toolbar">${types.map(t =>
+  const counts={semua:allCards.length,video:0,gambar:0,audio:0,stream:0};
+  allCards.forEach(c=>{const k=c.kind||kindFromUrl(c.url);if(counts[k]!==undefined)counts[k]++;});
+  const types=['semua','video','gambar','audio','stream'].filter(t=>t==='semua'||counts[t]>0);
+  if(types.length<=2){$('toolbar-wrap').innerHTML='';return;}
+  const emoji={semua:'&#x1f4cb;',video:'&#x1f3ac;',gambar:'&#x1f5bc;&#xfe0f;',audio:'&#x1f3b5;',stream:'&#x1f4e1;'};
+  $('toolbar-wrap').innerHTML=`<div class="toolbar">${types.map(t=>
     `<button onclick="filterMedia('${t}')" class="${currentFilter===t?'active':''}">${emoji[t]} ${t[0].toUpperCase()+t.slice(1)} (${counts[t]})</button>`
   ).join('')}</div>`;
 }
 
 function filterMedia(type) {
-  currentFilter = type;
-  const filtered = type === 'semua' ? allCards : allCards.filter(c => (c.kind || kindFromUrl(c.url)) === type);
+  currentFilter=type;
+  const filtered=type==='semua'?allCards:allCards.filter(c=>(c.kind||kindFromUrl(c.url))===type);
   renderCards(filtered);
   showToolbar();
 }
 
 function showCobaltButton(url, platform) {
-  const cobaltUrl = 'https://cobalt.tools/#' + encodeURIComponent(url);
-  const name = platform ? platform.charAt(0).toUpperCase() + platform.slice(1) : 'platform ini';
-  $('cobalt-wrap').innerHTML = `<div class="cobalt-box">
-    <p>Untuk download video dari <b>${name}</b> dalam kualitas terbaik, gunakan Cobalt:</p>
+  const cobaltUrl='https://cobalt.tools/#'+encodeURIComponent(url);
+  const name=platform?platform.charAt(0).toUpperCase()+platform.slice(1):'platform ini';
+  $('cobalt-wrap').innerHTML=`<div class="cobalt-box">
+    <p>Download video dari <b>${name}</b> dalam kualitas terbaik:</p>
     <a href="${cobaltUrl}" target="_blank" rel="noopener">&#x1f517; Buka di Cobalt.tools</a>
   </div>`;
 }
 
-function setStatus(html) { $('status').innerHTML = html; }
-function setLoading(msg) { setStatus(`<span class="spinner"></span> ${msg}`); }
+function setStatus(html){$('status').innerHTML=html;}
+function setLoading(msg){setStatus(`<span class="spinner"></span> ${msg}`);}
 
-/* ── main ── */
+/* ══════════════════
+   MAIN ANALYZE
+   ══════════════════ */
 async function analyze() {
-  let raw = $('url').value.trim();
-  if (!raw) return;
-  if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+  let raw=$('url').value.trim();
+  if(!raw) return;
+  if(!/^https?:\/\//i.test(raw)) raw='https://'+raw;
 
-  $('btn-search').disabled = true;
-  setLoading('Mencari media...');
-  $('list').innerHTML = '';
-  $('toolbar-wrap').innerHTML = '';
-  $('cobalt-wrap').innerHTML = '';
-  allCards = [];
-  currentFilter = 'semua';
+  $('btn-search').disabled=true;
+  setLoading('Memulai scan...');
+  $('list').innerHTML='';
+  $('toolbar-wrap').innerHTML='';
+  $('cobalt-wrap').innerHTML='';
+  $('scan-log-wrap').innerHTML='';
+  allCards=[];
+  scanSteps.length=0;
+  currentFilter='semua';
 
   try {
     /* ───── 1) Direct media link ───── */
-    if (isMedia(raw)) {
-      allCards = [{ url: raw, kind: kindFromUrl(raw), label: 'Link langsung' }];
+    if(isMedia(raw)) {
+      allCards=[{url:raw,kind:kindFromUrl(raw),label:'Link langsung'}];
       setStatus(`&#x2705; 1 media ditemukan (link langsung)`);
       renderCards(allCards);
       return;
     }
 
-    const platform = detectPlatform(raw);
+    const platform=detectPlatform(raw);
 
     /* ───── 2) Twitter/X → fxtwitter API ───── */
-    if (platform === 'twitter') {
+    if(platform==='twitter') {
       setLoading('Mengambil media dari Twitter/X...');
-      const twItems = await fetchTwitterMedia(raw);
-      if (twItems.length) {
-        allCards = twItems;
+      logScan('Mencoba fxtwitter API...');
+      const twItems=await fetchTwitterMedia(raw);
+      if(twItems.length) {
+        allCards=twItems;
+        logScan(`fxtwitter: ${twItems.length} media ditemukan`);
         setStatus(`&#x2705; ${allCards.length} media ditemukan dari Twitter/X`);
         renderCards(allCards);
         showToolbar();
-        showCobaltButton(raw, 'Twitter/X');
+        showCobaltButton(raw,'Twitter/X');
+        showScanLog();
         return;
       }
+      logScan('fxtwitter: gagal, coba metode lain...');
     }
 
     /* ───── 3) YouTube → thumbnails ───── */
-    if (platform === 'youtube') {
+    if(platform==='youtube') {
       setLoading('Mengambil thumbnail YouTube...');
-      const ytId = extractYouTubeId(raw);
-      if (ytId) {
-        allCards = [
-          { url: `https://img.youtube.com/vi/${ytId}/maxresdefault.jpg`, kind: 'gambar', label: 'Thumbnail Max (1280x720)' },
-          { url: `https://img.youtube.com/vi/${ytId}/sddefault.jpg`, kind: 'gambar', label: 'Thumbnail SD (640x480)' },
-          { url: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`, kind: 'gambar', label: 'Thumbnail HQ (480x360)' },
-          { url: `https://img.youtube.com/vi/${ytId}/0.jpg`, kind: 'gambar', label: 'Thumbnail Default' },
+      const ytId=extractYouTubeId(raw);
+      if(ytId) {
+        allCards=[
+          {url:`https://img.youtube.com/vi/${ytId}/maxresdefault.jpg`,kind:'gambar',label:'Thumbnail Max (1280x720)'},
+          {url:`https://img.youtube.com/vi/${ytId}/sddefault.jpg`,kind:'gambar',label:'Thumbnail SD (640x480)'},
+          {url:`https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,kind:'gambar',label:'Thumbnail HQ (480x360)'},
+          {url:`https://img.youtube.com/vi/${ytId}/0.jpg`,kind:'gambar',label:'Thumbnail Default'},
         ];
-        setStatus(`&#x2705; ${allCards.length} thumbnail ditemukan. Untuk download video, gunakan Cobalt di bawah.`);
+        setStatus(`&#x2705; ${allCards.length} thumbnail. Untuk download video, gunakan Cobalt:`);
         renderCards(allCards);
-        showCobaltButton(raw, 'YouTube');
+        showCobaltButton(raw,'YouTube');
         return;
       }
     }
 
-    /* ───── 4) Social media → VKrDownloader + Cobalt fallback ───── */
-    if (platform && COBALT_SUPPORTED.includes(platform)) {
-      const pName = platform.charAt(0).toUpperCase() + platform.slice(1);
-      setLoading(`Mencoba download dari ${pName}...`);
+    /* ───── 4) Social media → VKrDownloader + deep scan ───── */
+    if(platform) {
+      const pName=platform.charAt(0).toUpperCase()+platform.slice(1);
 
-      /* Try VKrDownloader */
-      const vkrItems = await fetchVKrDownloader(raw);
-      if (vkrItems.length) {
-        allCards = vkrItems;
+      /* 4a) VKrDownloader */
+      setLoading(`Mencoba VKrDownloader untuk ${pName}...`);
+      logScan(`VKrDownloader API untuk ${pName}...`);
+      const vkrItems=await fetchVKrDownloader(raw);
+      if(vkrItems.length) {
+        logScan(`VKrDownloader: ${vkrItems.length} media ditemukan`);
+        allCards.push(...vkrItems);
+      } else {
+        logScan('VKrDownloader: tidak ada hasil');
+      }
+
+      /* 4b) Deep scan halaman via CORS proxy */
+      setLoading(`Deep scan halaman ${pName}...`);
+      logScan(`CORS proxy + deep HTML scan untuk ${pName}...`);
+      const html=await fetchWithProxy(raw);
+      if(html) {
+        logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
+        const found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
+        if(found.length) {
+          const existing=new Set(allCards.map(c=>c.url));
+          const newItems=found.filter(u=>!existing.has(u)).map(u=>({url:u,kind:kindFromUrl(u)}));
+          allCards.push(...newItems);
+          logScan(`Deep scan: ${newItems.length} media baru dari halaman`);
+        }
+      } else {
+        logScan('CORS proxy: tidak bisa mengambil halaman');
+      }
+
+      if(allCards.length) {
         setStatus(`&#x2705; ${allCards.length} media ditemukan dari ${pName}`);
         renderCards(allCards);
         showToolbar();
-        showCobaltButton(raw, pName);
-        return;
-      }
-
-      /* Try fetching page via CORS proxy */
-      setLoading(`Memindai halaman ${pName}...`);
-      const html = await fetchWithProxy(raw);
-      if (html) {
-        const found = dedupeMedia(extractFromHTML(html, raw))
-          .filter(u => !/pixel|track|beacon|analytics|1x1/i.test(u));
-        if (found.length) {
-          allCards = found.map(u => ({ url: u, kind: kindFromUrl(u) }));
-          setStatus(`&#x2705; ${allCards.length} media ditemukan. Untuk kualitas terbaik, coba Cobalt di bawah.`);
-          renderCards(allCards);
-          showToolbar();
-        } else {
-          setStatus(`&#x26a0;&#xfe0f; Tidak bisa mengambil media langsung. Gunakan Cobalt untuk download dari ${pName}:`);
-        }
       } else {
-        setStatus(`&#x26a0;&#xfe0f; Situs memblokir akses langsung. Gunakan Cobalt untuk download dari ${pName}:`);
+        setStatus(`&#x26a0;&#xfe0f; Tidak bisa mengambil media langsung. Coba Cobalt:`);
       }
-      showCobaltButton(raw, pName);
+      showCobaltButton(raw,pName);
+      showScanLog();
       return;
     }
 
-    /* ───── 5) Regular website → CORS proxy + HTML parse ───── */
-    setLoading('Memindai halaman web...');
-    const html = await fetchWithProxy(raw);
-    if (!html) {
+    /* ───── 5) Regular website → DEEP SCAN ───── */
+    setLoading('Deep scan halaman web...');
+    logScan('Mengambil halaman via CORS proxy...');
+    const html=await fetchWithProxy(raw);
+    if(!html) {
+      logScan('Gagal mengambil halaman');
       setStatus('&#x274c; Tidak bisa mengambil halaman. Situs mungkin memblokir akses.');
       renderCards([]);
+      showScanLog();
       return;
     }
+    logScan(`HTML diterima: ${(html.length/1024).toFixed(0)} KB`);
 
-    let found = dedupeMedia(extractFromHTML(html, raw));
-    found = found.filter(u => {
-      if (isMedia(u)) return true;
-      if (/pixel|track|beacon|analytics|1x1|spacer/i.test(u)) return false;
-      return true;
-    });
+    let found=filterJunk(dedupeMedia(extractFromHTML(html,raw)));
 
-    if (!found.length) {
-      setStatus('&#x26a0;&#xfe0f; Tidak ada media ditemukan di halaman ini. Coba link langsung ke file media.');
+    /* 5b) Try to follow iframes for more media */
+    const doc2=new DOMParser().parseFromString(html,'text/html');
+    const iframes=doc2.querySelectorAll('iframe[src]');
+    if(iframes.length>0&&iframes.length<=5) {
+      logScan(`Scanning ${iframes.length} iframe(s)...`);
+      for(const ifr of iframes) {
+        const iSrc=ifr.getAttribute('src');
+        if(!iSrc||/^(about:|javascript:|data:)/i.test(iSrc)) continue;
+        try {
+          const iUrl=new URL(iSrc,raw).href;
+          const iHtml=await fetchWithProxy(iUrl,10000);
+          if(iHtml) {
+            const iFound=extractFromHTML(iHtml,iUrl);
+            const existing=new Set(found);
+            const newUrls=iFound.filter(u=>!existing.has(u));
+            found.push(...filterJunk(newUrls));
+            logScan(`iframe ${new URL(iUrl).hostname}: ${newUrls.length} URL baru`);
+          }
+        } catch{}
+      }
+    }
+
+    if(!found.length) {
+      setStatus('&#x26a0;&#xfe0f; Tidak ada media ditemukan. Coba link langsung ke file media.');
       renderCards([]);
     } else {
-      allCards = found.map(u => ({ url: u, kind: kindFromUrl(u) }));
+      allCards=found.map(u=>({url:u,kind:kindFromUrl(u)}));
       setStatus(`&#x2705; ${allCards.length} media ditemukan`);
       renderCards(allCards);
       showToolbar();
     }
+    showScanLog();
 
-  } catch (e) {
-    setStatus('&#x274c; Gagal: ' + e.message);
+  } catch(e) {
+    setStatus('&#x274c; Gagal: '+e.message);
     renderCards([]);
   } finally {
-    $('btn-search').disabled = false;
+    $('btn-search').disabled=false;
   }
 }
 
 /* Enter key */
-$('url').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+$('url').addEventListener('keydown',e=>{if(e.key==='Enter')analyze();});
 
-/* Auto-paste on focus if clipboard available */
-$('url').addEventListener('focus', async () => {
-  if ($('url').value) return;
+/* Auto-paste */
+$('url').addEventListener('focus',async()=>{
+  if($('url').value) return;
   try {
-    const text = await navigator.clipboard.readText();
-    if (/^https?:\/\//i.test(text.trim())) {
-      $('url').value = text.trim();
-      $('url').select();
-    }
-  } catch {}
+    const text=await navigator.clipboard.readText();
+    if(/^https?:\/\//i.test(text.trim())){$('url').value=text.trim();$('url').select();}
+  } catch{}
 });
 </script>
 </body>
